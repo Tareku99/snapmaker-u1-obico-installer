@@ -82,7 +82,7 @@ earlier preview installation is migrated with the update command above.
 | --- | --- |
 | Copy the config, version information, and logs to `/userdata/obico-backup` | `bash /tmp/obico-install.sh backup` |
 | Check Moonraker, Obico, disk space, and the local camera snapshot endpoint | `bash /tmp/obico-install.sh doctor` |
-| Repair persistence and permissions after a firmware update | `bash /tmp/obico-install.sh restore` |
+| Repair persistence and permissions after a firmware update | `/userdata/obico-install.sh restore` |
 | Remove Obico and its logs, then restart Moonraker | `bash /tmp/obico-install.sh uninstall` |
 | Remove Obico but keep the logs and a copy of the config | `bash /tmp/obico-install.sh uninstall --keep-config` |
 
@@ -92,7 +92,36 @@ Add `--dry-run` to preview a change without making it, `--debug` to show extra d
 
 ### If Obico stops starting after a firmware update
 
-Run `restore` if the Obico config and Python environment are still present. It repairs persistence and permissions, recreates the autostart component if its Moonraker config entry survived, and restarts Moonraker. If the config entry is gone and you used autostart, back up any remaining Obico config before reinstalling and linking again.
+If Fluidd or Mainsail lists `obico_starter` as a failed plugin and warns about
+an unparsed `[obico_starter]` section, the firmware update may have removed the
+Obico autostart component while leaving its Moonraker config entry in place.
+Firmware updates can clear system changes, so run `restore` if this happens.
+[Paxx data persistence](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware/blob/develop/docs/data_persistence.md)
+
+Wait until the printer is idle, then SSH into it as root and run the saved
+installer.
+
+```bash
+/userdata/obico-install.sh restore
+```
+
+The installer saves a copy in `/userdata` after a successful `install`,
+`update`, or `restore`. If you have an older installation without that copy,
+download the installer using the command under
+[Install and link your printer](#install-and-link-your-printer) and run
+`bash /tmp/obico-install.sh restore` once. For a preview installation, download
+the installer from the same preview branch.
+
+`restore` keeps your existing Obico link and camera settings. It recreates the
+missing component when its Moonraker config entry is still present and restarts
+Moonraker. Refresh Fluidd or Mainsail, then check that the printer is online in
+Obico and that live video loads.
+
+If the warning persists, run the same installer with `doctor` and check
+`moonraker.log` for the traceback mentioning `obico_starter`. If the Obico
+config or Python environment is missing, or the Moonraker config entry is gone
+and you relied on autostart, run the installer with `backup` to save any
+remaining Obico configuration before reinstalling and linking again.
 
 ## Troubleshooting
 
@@ -109,6 +138,7 @@ Run `restore` if the Obico config and Python environment are still present. It r
 | `/userdata/obico-venv/` | Python environment for Obico |
 | `/userdata/obico-version.cfg` | Installed client ref and installer version |
 | `/userdata/obico-backup/` | Files saved by `backup` or `uninstall --keep-config` |
+| `/userdata/obico-install.sh` | Local installer copy for recovery after firmware updates |
 | `/home/lava/printer_data/config/extended/moonraker/05_obico.cfg` | Moonraker config entry that enables Obico autostart |
 | `/home/lava/moonraker/moonraker/components/obico_starter.py` | Moonraker component that starts the Obico process |
 
