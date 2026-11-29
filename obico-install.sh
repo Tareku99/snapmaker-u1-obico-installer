@@ -249,8 +249,25 @@ finish_operation() {
     elif [ -n "$STAGING_DIR" ]; then
         rm -rf -- "$STAGING_DIR" || warn "Could not clean up $STAGING_DIR."
     fi
+    rm -f -- "$INSTALL_LOCK/recovery-installer"
     rmdir -- "$INSTALL_LOCK" || warn "Could not remove $INSTALL_LOCK."
     exit "$status"
+}
+
+save_recovery_installer() {
+    local source_path="${BASH_SOURCE[0]}"
+    local recovery_path="$USERDATA/obico-install.sh"
+    local staged_path="$INSTALL_LOCK/recovery-installer"
+
+    if [ ! "$source_path" -ef "$recovery_path" ]; then
+        if ! { [ -f "$source_path" ] && [ ! -d "$recovery_path" ] &&
+            cp -- "$source_path" "$staged_path" && chmod 700 "$staged_path" &&
+            mv -f -- "$staged_path" "$recovery_path"; }; then
+            warn "Could not save the installer at $recovery_path for future recovery."
+            return
+        fi
+    fi
+    log "After a firmware update, run $recovery_path restore if Obico needs repair."
 }
 
 download_obico() {
@@ -892,10 +909,16 @@ main() {
     [ "$(id -u)" = 0 ] || error "Please run as root."
     lock_installer
     case "$COMMAND" in
-        install|update) install_or_update ;;
+        install|update)
+            install_or_update
+            save_recovery_installer
+            ;;
         uninstall) uninstall_obico ;;
         backup) backup_obico ;;
-        restore) restore_obico ;;
+        restore)
+            restore_obico
+            save_recovery_installer
+            ;;
     esac
 }
 

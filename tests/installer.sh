@@ -178,8 +178,12 @@ grep -Fqx 'url = https://app.obico.io' "$printer/userdata/moonraker-src/moonrake
 [ -x "$printer/userdata/obico-venv/bin/python" ]
 [ -f "$printer/oem/.debug" ]
 [ ! -f "$printer/extended/moonraker/05_obico.cfg" ]
+[ -x "$printer/userdata/obico-install.sh" ]
+cmp "$installer" "$printer/userdata/obico-install.sh"
+printf '\n# Older installer copy\n' >> "$printer/userdata/obico-install.sh"
 run update v4.0.0
 [ ! -f "$printer/extended/moonraker/05_obico.cfg" ]
+cmp "$installer" "$printer/userdata/obico-install.sh"
 
 new_printer existing
 existing_install
@@ -205,9 +209,13 @@ grep -Fqx 'old component' "$printer/components/obico_starter.py"
 [ ! -e "$printer/userdata/moonraker-src/old-source" ]
 [ -x "$printer/userdata/obico-venv/bin/python" ]
 
-rm -- "$printer/components/obico_starter.py"
+rm -- "$printer/components/obico_starter.py" "$printer/userdata/obico-install.sh"
 run restore
+cmp "$installer" "$printer/userdata/obico-install.sh"
+rm -- "$printer/components/obico_starter.py"
+installer="$printer/userdata/obico-install.sh" run restore
 python3 -m py_compile "$printer/components/obico_starter.py"
+grep -Fqx 'auth_token = existing-token' "$printer/userdata/moonraker-src/moonraker-obico.cfg"
 
 touch "$printer/userdata/obico-backup"
 if printf 'y\n' | run uninstall --keep-config; then fail "uninstall continued after backup failed"; fi
