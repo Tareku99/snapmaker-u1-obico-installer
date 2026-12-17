@@ -314,7 +314,7 @@ download_obico() {
 
     if [ -n "$OBICO_ARCHIVE" ]; then
         local expected="$OBICO_BUNDLE_SHA256" sidecar="$OBICO_ARCHIVE.sha256"
-        local actual entry root="" package_tag upstream_tag
+        local actual entry root="" package_tag package_version upstream_repository upstream_tag upstream_commit format
         [ -f "$OBICO_ARCHIVE" ] || error "Obico source package archive is missing: $OBICO_ARCHIVE."
         if [ -z "$expected" ]; then
             [ -f "$sidecar" ] || error "Obico source package checksum file is missing: $sidecar."
@@ -349,12 +349,25 @@ download_obico() {
             error "Could not extract the Obico source package archive."
         [ -f "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" ] ||
             error "Obico source package manifest is missing."
+        format=$(sed -n 's/^format=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
         package_tag=$(sed -n 's/^package_tag=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
+        package_version=$(sed -n 's/^package_version=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
+        upstream_repository=$(sed -n 's/^upstream_repository=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
         upstream_tag=$(sed -n 's/^upstream_tag=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
+        upstream_commit=$(sed -n 's/^upstream_commit=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
+        [ "$format" = "1" ] || error "Obico source package manifest format is unsupported."
         [[ "$package_tag" =~ ^obico-u1-v[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]] ||
             error "Obico source package has an invalid package tag."
+        [ "$package_version" = "${package_tag#obico-u1-}" ] ||
+            error "Obico source package version does not match its package tag."
+        [ "$root" = "moonraker-obico-$package_version" ] ||
+            error "Obico source package directory does not match its manifest."
+        [ "$upstream_repository" = "https://github.com/TheSpaghettiDetective/moonraker-obico.git" ] ||
+            error "Obico source package manifest names an unexpected upstream repository."
         [[ "$upstream_tag" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] ||
             error "Obico source package has an invalid upstream tag."
+        [[ "$upstream_commit" =~ ^[[:xdigit:]]{40}$ ]] ||
+            error "Obico source package has an invalid upstream commit."
         if [ "$OBICO_TAG_EXPLICIT" -eq 1 ] && [ "$OBICO_TAG" != "$upstream_tag" ]; then
             error "Requested Obico version $OBICO_TAG does not match package version $upstream_tag."
         fi
