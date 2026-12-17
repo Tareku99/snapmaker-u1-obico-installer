@@ -1,15 +1,12 @@
-# Janus release runbook
+# Janus assets for Snapmaker U1 Obico
 
-The installer downloads a prebuilt ARM64 Janus bundle for native H.264 on the
-U1. The maintainer builds the bundle, tests it on the printer, and publishes
-the exact archive that passed. Docker runs on the build machine.
+The [combined release workflow](obico-package-release.md) reuses a verified
+ARM64 runtime, its checksum and both matching source archives. The first
+combined release imports them from the public Janus 1.4.3 release.
+For subsequent releases with the same runtime, use the previous published
+combined tag as `JANUS_ASSET_TAG`. No separate Janus release is needed.
 
-## 1. Choose a release revision
-
-Start a release when the Janus version, a bundled dependency, or the build
-changes. Use `janus-u1-vX.Y.Z-rN` as the tag. Increment the revision when
-rebuilding the same Janus version. For example, a dependency update for Janus
-1.4.3 could become `janus-u1-v1.4.3-r2`.
+## Building a new runtime
 
 Review the upstream Janus commit and source checksum in
 [`build-u1-janus.sh`](../scripts/build-u1-janus.sh). The script uses a
@@ -33,8 +30,7 @@ and WebSockets plugins. Review `BUILD-INFO` and `PACKAGES` inside the runtime
 archive. Check that the dependency source archive covers the package versions
 in `PACKAGES`.
 
-Create a draft prerelease using the chosen tag and the reviewed build commit.
-Attach these four files:
+The combined draft includes these files.
 
 | Asset | Contents |
 | --- | --- |
@@ -43,16 +39,15 @@ Attach these four files:
 | `janus-X.Y.Z-source.tar.gz` | The exact Janus source used for the build |
 | `obico-janus-u1-debian-sources.tar` | The exact source packages for the bundled Debian libraries |
 
-Set `JANUS_RELEASE_URL` and `JANUS_RELEASE_SHA256` in
-[`obico-install.sh`](../obico-install.sh) on the installer PR to this draft's
-tag and checksum. Verify the uploaded runtime asset's digest against the pin.
-Keep the candidate archive for the printer test.
+For a new build, update the installer digest and the manifest version and
+source digests. The current workflow imports existing assets only. A fresh
+runtime needs a new build input in the workflow before merging those pins.
 
-## 3. Test the exact candidate on the U1
+## Test the exact candidate on the U1
 
 Use a U1 with Paxx Extended Firmware and a self-hosted Obico server. Back up
 the config and keep the printer idle for operations that restart Moonraker.
-Copy the installer from the PR and the runtime archive from the draft to
+Copy the installer from the combined draft and the runtime archive from the draft to
 `/tmp` on the printer. The installer verifies the archive against its pinned
 checksum.
 
@@ -96,34 +91,8 @@ results in the PR. All of these checks should pass:
 Keep a failed candidate unpublished. Fix the issue and assign a new revision
 if the archive changes.
 
-## 4. Publish and verify the installer download
+## Publish
 
-Publish the tested draft with its four assets. Check the public download URL
-without GitHub credentials and verify the digest against the installer pin.
-Then verify that `update --native-video` downloads the release onto a test
-setup without a cached runtime. Merge the installer PR after the public
-download and CI pass.
-
-Keep previous releases available. If a public bundle regresses, restore the
-previous release URL and checksum in the installer and verify that an update
-installs that revision. The runtime, archive, and digest can stay with their
-original release tags.
-
-## Planned GitHub Actions workflow
-
-The build scripts currently run from a maintainer's computer. GitHub Actions
-runs the installer regression tests. Add release automation as a manually
-triggered workflow with these boundaries:
-
-1. A maintainer starts **Build Janus bundle** from the default branch with a
-   new release tag. A read-only job on a GitHub ARM64 runner uses the
-   checked-out build scripts to build, smoke-test, and collect the sources.
-2. A separate job with release write permission checks the checksum, refuses
-   a tag that already has a release, and attaches the four files to a new
-   draft. Serialize draft creation by tag. The workflow reports the tag,
-   digest, and draft URL.
-3. The maintainer tests those same files on a U1 and publishes the draft after
-   the checks above pass. Publication and the installer checksum change remain
-   explicit review steps.
-
-[GitHub manual workflow documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+Publish the combined draft after printer validation. Verify that the attached
+installer downloads the runtime with `update --native-video` on an uncached
+setup and the archive matches the installer pin.

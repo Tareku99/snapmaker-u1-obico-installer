@@ -1,40 +1,28 @@
-# Obico source package releases
+# Snapmaker U1 Obico releases
 
-The release workflow packages an exact upstream Moonraker-Obico tag as a
-versioned source archive, computes its SHA-256 checksum, and creates a draft
-GitHub release. It does not publish the draft automatically; test the exact
-assets on a U1 before publishing.
+**Release Snapmaker U1 Obico** assembles a single draft named
+**Snapmaker U1 Obico v2.2.0** for the first combined release.
+The GitHub tag follows the installer version. The Obico and Janus versions
+identify bundled components and can stay unchanged across installer releases.
 
-## Package manifest and automatic draft release
+## Prepare a release
 
-The pinned release inputs live in `package/obico-release.env`:
+1. Set `RELEASE_VERSION` in [the manifest](../package/obico-release.env) and
+   `INSTALLER_VERSION` in the installer to the same new version.
+2. Select the upstream Obico tag and package revision. Increase the revision
+   if the package changes without a new upstream tag.
+3. Select a published release containing the verified Janus assets using
+   `JANUS_ASSET_TAG`. For a new runtime see the [Janus guide](janus-release.md).
+4. Open a PR. The release check assembles the files without writing a draft.
+   Merging the manifest into main creates a draft targeting that commit.
+   For v2.2.0 the workflow converts the existing Obico draft in place.
+5. Check the draft on a U1 before publishing. Keep earlier public releases
+   available for older installers.
 
-```bash
-OBICO_UPSTREAM_TAG=v2.2.8
-OBICO_PACKAGE_REVISION=1
-```
-
-When a change to this manifest is merged into `main`, the release workflow
-checks out the exact upstream tag, builds the source archive, and creates a
-draft GitHub release. Ordinary merges that do not change the manifest do not
-create another package.
-
-Change `OBICO_UPSTREAM_TAG` when packaging a new upstream Obico release. Increase
-`OBICO_PACKAGE_REVISION` when rebuilding the same upstream version after a
-change to the package contents or build process. Include the manifest update in
-the same PR as any package builder change so the merge triggers the new build.
-
-## Package tag format
-
-Use `obico-u1-vX.Y.Z-rN`, where `vX.Y.Z` is an upstream
-[`moonraker-obico` release tag](https://github.com/TheSpaghettiDetective/moonraker-obico/releases)
-and `N` is this package build revision. For example,
-`obico-u1-v2.2.8-r1` packages upstream `v2.2.8`. Increase `N` if the package
-build changes while the upstream version stays the same.
-
-The workflow derives the package tag from the manifest, such as
-`obico-u1-v2.2.8-r1`. It creates that tag at the installer repository commit
-that merged the manifest, then attaches:
+The eight assets include the installer, the three Obico files below, and
+[the four Janus files](janus-release.md). The attached installer downloads
+Janus from its own release after publication. For a private draft, supply
+the downloaded runtime with `--janus-bundle`.
 
 | Asset | Contents |
 | --- | --- |
@@ -87,7 +75,7 @@ adjacent sidecar file.
 
 ## Publish after printer validation
 
-1. Confirm the draft tag points at the reviewed installer commit and the
+1. Confirm the draft targets the reviewed installer commit and the
    manifest records the intended upstream commit.
 2. Download the archive and checksum from the draft release and verify them:
 
