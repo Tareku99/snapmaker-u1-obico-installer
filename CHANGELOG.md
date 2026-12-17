@@ -4,6 +4,18 @@ All notable changes to **snapmaker_u1_obico** will be documented in this file.
 
 ---
 
+## **v2.2.0 — Unreleased**
+
+### Added
+- Build tagged Obico source-package archives from an exact upstream release tag.
+- Publish package archives, SHA-256 files, and source manifests as draft GitHub releases.
+- Install or update from a verified local package archive using `--obico-bundle`.
+
+### Changed
+- Record the Obico package tag in `/userdata/obico-version.cfg` when installed from a release bundle.
+
+---
+
 ## **v2.1.0 — 2026‑05‑25**
 ### 🚀 Major Update — Self‑Healing + MJPEG Release
 

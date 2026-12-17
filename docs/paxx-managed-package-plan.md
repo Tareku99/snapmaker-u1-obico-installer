@@ -23,12 +23,13 @@ cannot remain unparsed.
 
 ## What can ship without Paxx
 
-This repository can publish a tagged, immutable Obico runtime archive with a
-matching SHA-256 file, pin the upstream Obico source and dependency inputs,
-and update `obico-install.sh` to fetch and verify that release. That work can
-proceed independently and improves repeatability. Users would still use the
-current SSH bootstrap to install or repair it; the firmware would not discover
-the release by itself.
+This repository can publish a tagged, immutable Obico source archive with a
+matching SHA-256 file, pin the upstream Obico source revision, and update
+`obico-install.sh` to fetch and verify that release. The installer still
+installs Python dependencies from the packaged `requirements.txt` on the
+printer. That release work can proceed independently and improves source
+repeatability. Users would still use the current SSH bootstrap to install or
+repair it; the firmware would not discover the release by itself.
 
 ## Automatic recovery without a Paxx change
 
@@ -54,9 +55,10 @@ cannot provide the missing shell execution path.
 
 ### 1. Build a standalone release now
 
-Build a reproducible runtime archive from an exact upstream Obico revision
-and pinned dependency inputs. Do not build release assets from a moving
-`master` reference.
+Build a reproducible source archive from an exact upstream Obico release tag.
+Do not build release assets from a moving `master` reference. Dependency
+resolution remains part of installation from the packaged `requirements.txt`;
+the source archive does not bundle a Python wheelhouse.
 
 - Publish an immutable, versioned `.tar.gz` or `.zip` asset with a matching
   SHA-256 file and source/build metadata.

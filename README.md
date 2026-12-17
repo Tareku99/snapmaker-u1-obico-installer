@@ -45,6 +45,23 @@ bash /tmp/obico-install.sh update
 
 Use `install` when setting up Obico for the first time or when you intend to replace the configuration and link again. Both commands download from upstream `master` by default. To select a release, add its tag after the command, for example `bash /tmp/obico-install.sh update v2.2.8`. [Upstream Obico releases](https://github.com/TheSpaghettiDetective/moonraker-obico/releases)
 
+## Install or update from a versioned package
+
+The [Obico U1 package releases](https://github.com/Tareku99/snapmaker-u1-obico-installer/releases)
+contain a source archive and matching `.sha256` file. Download both files to
+the printer, then run the existing SSH installer:
+
+```bash
+bash /tmp/obico-install.sh install --obico-bundle /tmp/obico-u1-vX.Y.Z-rN.tar.gz
+```
+
+For an existing installation, use `update` in place of `install`. The
+installer verifies the archive using its adjacent `.sha256` file and reads
+the Obico client version from the package manifest. You can pass
+`--obico-bundle-sha256 HASH` when you want to provide the expected digest
+directly. Package installation still uses SSH and installs Python dependencies
+on the printer.
+
 ## Native live video preview
 
 Native video sends the U1's H.264 camera feed through Janus on the printer. It
@@ -148,6 +165,9 @@ Run `bash tests/installer.sh` from the repository on Linux. GitHub Actions runs 
 
 The [Janus release runbook](docs/janus-release.md) covers building the bundle,
 testing it on a U1, and publishing the exact archive the installer verifies.
+The [Obico package release runbook](docs/obico-package-release.md) covers
+tagging a pinned upstream source package and publishing it as a draft for
+printer validation.
 
 Thanks to [Obico](https://github.com/TheSpaghettiDetective/moonraker-obico), [Paxx Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware), and [D3LZ](https://github.com/D3LZ-D3LZ-D3LZ/u1obico).
 
