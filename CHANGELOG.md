@@ -7,8 +7,8 @@ All notable changes to **snapmaker_u1_obico** will be documented in this file.
 ## **v2.2.0 — Unreleased**
 
 ### Added
-- Build tagged Obico source-package archives from an exact upstream release tag.
-- Publish package archives, SHA-256 files, and source manifests as draft GitHub releases.
+- Build versioned Obico source-package archives automatically when a pinned package manifest is merged to `main`.
+- Attach package archives, SHA-256 files, and source manifests to draft GitHub releases.
 - Install or update from a verified local package archive using `--obico-bundle`.
 
 ### Changed

@@ -165,9 +165,9 @@ Run `bash tests/installer.sh` from the repository on Linux. GitHub Actions runs 
 
 The [Janus release runbook](docs/janus-release.md) covers building the bundle,
 testing it on a U1, and publishing the exact archive the installer verifies.
-The [Obico package release runbook](docs/obico-package-release.md) covers
-tagging a pinned upstream source package and publishing it as a draft for
-printer validation.
+The [Obico package release runbook](docs/obico-package-release.md) explains how
+merging a pinned package manifest to `main` automatically builds a draft release
+for printer validation.
 
 Thanks to [Obico](https://github.com/TheSpaghettiDetective/moonraker-obico), [Paxx Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware), and [D3LZ](https://github.com/D3LZ-D3LZ-D3LZ/u1obico).
 

@@ -2,15 +2,13 @@ name: Release Obico source package
 
 on:
   push:
-    tags:
-      - 'obico-u1-v*-r*'
+    branches:
+      - main
+    paths:
+      - package/obico-release.env
 
 permissions:
   contents: write
-
-concurrency:
-  group: obico-package-release-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   release:
@@ -22,19 +20,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Parse package tag
+      - name: Read and validate package manifest
         id: package
         shell: bash
         run: |
-          package_tag="$GITHUB_REF_NAME"
-          if [[ "$package_tag" =~ ^obico-u1-v([0-9]+\.[0-9]+\.[0-9]+)-r([0-9]+)$ ]]; then
-            upstream_tag="v${BASH_REMATCH[1]}"
-          else
-            echo "Unexpected Obico package tag: $package_tag" >&2
+          set -Eeuo pipefail
+          manifest=package/obico-release.env
+          [[ -f "$manifest" ]] || { echo "Missing $manifest" >&2; exit 1; }
+
+          invalid_lines="$(grep -vcE '^(OBICO_UPSTREAM_TAG=v[0-9]+\.[0-9]+\.[0-9]+|OBICO_PACKAGE_REVISION=[1-9][0-9]*)$' "$manifest" || true)"
+          upstream_entries="$(grep -c '^OBICO_UPSTREAM_TAG=' "$manifest" || true)"
+          revision_entries="$(grep -c '^OBICO_PACKAGE_REVISION=' "$manifest" || true)"
+          if [[ "$invalid_lines" != 0 || "$upstream_entries" != 1 || "$revision_entries" != 1 ]]; then
+            echo "Expected exactly OBICO_UPSTREAM_TAG=vX.Y.Z and OBICO_PACKAGE_REVISION=N in $manifest." >&2
             exit 1
           fi
-          echo "package_tag=$package_tag" >> "$GITHUB_OUTPUT"
+
+          upstream_tag="$(sed -n 's/^OBICO_UPSTREAM_TAG=//p' "$manifest")"
+          package_revision="$(sed -n 's/^OBICO_PACKAGE_REVISION=//p' "$manifest")"
+          package_tag="obico-u1-${upstream_tag}-r${package_revision}"
           echo "upstream_tag=$upstream_tag" >> "$GITHUB_OUTPUT"
+          echo "package_tag=$package_tag" >> "$GITHUB_OUTPUT"
 
       - name: Check out pinned upstream Obico source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -65,13 +71,14 @@ jobs:
         shell: bash
         run: |
           if gh release view "$PACKAGE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "A release already exists for $PACKAGE_TAG." >&2
+            echo "A release already exists for $PACKAGE_TAG. Increment OBICO_PACKAGE_REVISION to create a new package." >&2
             exit 1
           fi
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
           Obico source package for the Snapmaker U1.
 
           - Upstream source: TheSpaghettiDetective/moonraker-obico $UPSTREAM_TAG
+          - Installer source: $GITHUB_SHA
           - Archive: $PACKAGE_TAG.tar.gz
           - SHA-256: $PACKAGE_TAG.tar.gz.sha256
 
@@ -79,7 +86,7 @@ jobs:
           EOF
           gh release create "$PACKAGE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
-            --verify-tag \
+            --target "$GITHUB_SHA" \
             --draft \
             --title "$PACKAGE_TAG" \
             --notes-file "$RUNNER_TEMP/release-notes.md" \
