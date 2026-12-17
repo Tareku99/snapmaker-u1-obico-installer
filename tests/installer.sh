@@ -182,7 +182,14 @@ if [ -n "${1:-}" ]; then
     printf '2\nhttp://192.0.2.20:3334\n' | run install --no-link --no-autostart --native-video
     [ -x "$printer/userdata/obico-janus/runtime/bin/janus" ]
     run update
+    run restore
     grep -q '^package = obico-u1-' "$printer/userdata/obico-version.cfg"
+    mkdir "$test_root/corrupt"
+    cp "$1/obico-u1.tar.gz" "$test_root/corrupt/"
+    printf 'bad' >> "$test_root/corrupt/obico-u1.tar.gz"
+    CHECK_RELEASE="$test_root/corrupt"
+    if run update; then fail "corrupted combined release accepted"; fi
+    run restore
     exit 0
 fi
 

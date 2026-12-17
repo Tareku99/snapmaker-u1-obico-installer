@@ -483,6 +483,13 @@ janus_runtime_owned() {
 }
 
 janus_runtime_matches() {
+    if [[ "$COMMAND" == restore || "$COMMAND" == doctor ]]; then
+        local installed
+        installed=$(sed -n 's/^janus_sha256 = \([0-9a-f]\{64\}\)$/\1/p' "$OBICO_VERSION_CFG")
+        if [[ "$installed" =~ ^[0-9a-f]{64}$ ]]; then
+            JANUS_RELEASE_SHA256="$installed"
+        fi
+    fi
     janus_runtime_owned &&
         [ ! -L "$JANUS_RUNTIME/.archive-sha256" ] &&
         [ ! -L "$JANUS_RUNTIME/.runtime-sha256" ] &&
@@ -698,6 +705,7 @@ write_version_file() {
     fi
     if [ "$NATIVE_VIDEO" -eq 1 ]; then
         printf 'native_video = true\n' >> "$STAGING_DIR/version"
+        printf 'janus_sha256 = %s\n' "$JANUS_RELEASE_SHA256" >> "$STAGING_DIR/version"
     fi
     mv -- "$STAGING_DIR/version" "$OBICO_VERSION_CFG"
 }
