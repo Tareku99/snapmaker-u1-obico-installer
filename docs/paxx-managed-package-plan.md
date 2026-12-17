@@ -25,11 +25,12 @@ cannot remain unparsed.
 
 This repository can publish a tagged, immutable Obico source archive with a
 matching SHA-256 file, pin the upstream Obico source revision, and update
-`obico-install.sh` to fetch and verify that release. The installer still
-installs Python dependencies from the packaged `requirements.txt` on the
-printer. That release work can proceed independently and improves source
-repeatability. Users would still use the current SSH bootstrap to install or
-repair it; the firmware would not discover the release by itself.
+`obico-install.sh` to consume and verify the downloaded release archive. The
+installer still installs Python dependencies from the packaged
+`requirements.txt` on the printer. That release work can proceed independently
+and improves source repeatability. Users would still use the current SSH
+bootstrap to install or repair it; the firmware would not discover the release
+by itself.
 
 ## Automatic recovery without a Paxx change
 
