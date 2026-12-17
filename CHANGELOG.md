@@ -8,7 +8,7 @@ All notable changes to **snapmaker_u1_obico** will be documented in this file.
 
 ### Added
 - Build versioned Obico source-package archives automatically when a pinned package manifest is merged to `main`.
-- Attach package archives, SHA-256 files, and source manifests to draft GitHub releases.
+- Ship the installer, Obico package, Janus runtime, checksums and corresponding sources in one Snapmaker U1 Obico release.
 - Install or update from a verified local package archive using `--obico-bundle`.
 
 ### Changed

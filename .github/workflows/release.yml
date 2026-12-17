@@ -1,0 +1,82 @@
+name: Release Snapmaker U1 Obico
+
+on:
+  push:
+    branches: [main]
+    paths: [package/obico-release.env]
+  pull_request:
+    branches: [main]
+    paths:
+      - package/obico-release.env
+      - .github/workflows/release.yml
+      - scripts/build-obico-package.sh
+      - scripts/prepare-release.sh
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.event_name == 'pull_request'
+    name: Check release assets
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash scripts/prepare-release.sh "$RUNNER_TEMP/release"
+
+  package:
+    if: github.event_name == 'push'
+    name: Assemble installer, Obico and Janus
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Prepare and verify release files
+        shell: bash
+        run: bash scripts/prepare-release.sh "$RUNNER_TEMP/release"
+
+      - name: Draft Snapmaker U1 Obico release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/release-vars"
+          title="Snapmaker U1 Obico $version"
+          notes="$RUNNER_TEMP/notes.md"
+          files=("$RUNNER_TEMP/release/"*)
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "Release $version already exists. Bump the installer version." >&2
+            exit 1
+          fi
+
+          # Migrate the initial three-file Obico draft once.
+          if [[ "$version" == v2.2.0 ]]; then
+            old=obico-u1-v2.2.8-r1
+            metadata=$(gh release view "$old" --json databaseId,isDraft,assets)
+            jq -e '.databaseId == 485857007 and .isDraft and (.assets | length <= 8)' <<< "$metadata"
+            missing=()
+            for file in "${files[@]}"; do
+              if ! jq -e --arg name "${file##*/}" '.assets | any(.name == $name)' <<< "$metadata"; then
+                missing+=("$file")
+                continue
+              fi
+              digest=$(sha256sum "$file" | cut -d' ' -f1)
+              jq -e --arg name "${file##*/}" --arg sha "sha256:$digest" \
+                '.assets | any(.name == $name and .digest == $sha)' <<< "$metadata"
+            done
+            if (( ${#missing[@]} )); then
+              gh release upload "$old" "${missing[@]}"
+            fi
+            gh release edit "$old" --tag "$version" --target "$GITHUB_SHA" \
+              --draft --title "$title" --notes-file "$notes"
+          else
+            gh release create "$version" --target "$GITHUB_SHA" --draft \
+              --title "$title" --notes-file "$notes" "${files[@]}"
+          fi

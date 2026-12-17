@@ -47,9 +47,10 @@ Use `install` when setting up Obico for the first time or when you intend to rep
 
 ## Install or update from a versioned package
 
-The [Obico U1 package releases](https://github.com/Tareku99/snapmaker-u1-obico-installer/releases)
-contain a source archive and matching `.sha256` file. Download both files to
-the printer, then run the existing SSH installer:
+Each [Snapmaker U1 Obico release](https://github.com/Tareku99/snapmaker-u1-obico-installer/releases)
+includes the installer, Obico source package and optional Janus runtime.
+Download `obico-install.sh`, the Obico archive and its matching `.sha256` file to
+`/tmp` on the printer. Substitute the downloaded archive name below.
 
 ```bash
 bash /tmp/obico-install.sh install --obico-bundle /tmp/obico-u1-vX.Y.Z-rN.tar.gz
@@ -69,7 +70,7 @@ requires an ARM64 U1 running Paxx Extended Firmware with the
 `/webcam/stream.h264` endpoint and a self-hosted Obico server. Run the installer
 from `/tmp` with the printer idle because it restarts Moonraker.
 
-Once the Janus release asset is published, enable native video with
+Enable native video with
 `update --native-video` for an already-linked printer or
 `install --native-video` for a fresh setup.
 
@@ -163,11 +164,8 @@ remaining Obico configuration before reinstalling and linking again.
 
 Run `bash tests/installer.sh` from the repository on Linux. GitHub Actions runs the same tests with simulated printer services and temporary files.
 
-The [Janus release runbook](docs/janus-release.md) covers building the bundle,
-testing it on a U1, and publishing the exact archive the installer verifies.
-The [Obico package release runbook](docs/obico-package-release.md) explains how
-merging a pinned package manifest to `main` automatically builds a draft release
-for printer validation.
+The [release guide](docs/obico-package-release.md) covers the single workflow
+for the installer, Obico and Janus, including [native video validation](docs/janus-release.md).
 
 Thanks to [Obico](https://github.com/TheSpaghettiDetective/moonraker-obico), [Paxx Extended Firmware](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware), and [D3LZ](https://github.com/D3LZ-D3LZ-D3LZ/u1obico).
 
