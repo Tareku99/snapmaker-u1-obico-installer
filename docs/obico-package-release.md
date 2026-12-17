@@ -5,7 +5,26 @@ versioned source archive, computes its SHA-256 checksum, and creates a draft
 GitHub release. It does not publish the draft automatically; test the exact
 assets on a U1 before publishing.
 
-## Tag format
+## Package manifest and automatic draft release
+
+The pinned release inputs live in `package/obico-release.env`:
+
+```bash
+OBICO_UPSTREAM_TAG=v2.2.8
+OBICO_PACKAGE_REVISION=1
+```
+
+When a change to this manifest is merged into `main`, the release workflow
+checks out the exact upstream tag, builds the source archive, and creates a
+draft GitHub release. Ordinary merges that do not change the manifest do not
+create another package.
+
+Change `OBICO_UPSTREAM_TAG` when packaging a new upstream Obico release. Increase
+`OBICO_PACKAGE_REVISION` when rebuilding the same upstream version after a
+change to the package contents or build process. Include the manifest update in
+the same PR as any package builder change so the merge triggers the new build.
+
+## Package tag format
 
 Use `obico-u1-vX.Y.Z-rN`, where `vX.Y.Z` is an upstream
 [`moonraker-obico` release tag](https://github.com/TheSpaghettiDetective/moonraker-obico/releases)
@@ -13,9 +32,9 @@ and `N` is this package build revision. For example,
 `obico-u1-v2.2.8-r1` packages upstream `v2.2.8`. Increase `N` if the package
 build changes while the upstream version stays the same.
 
-Pushing this tag starts `.github/workflows/release-obico-package.yml`. The
-workflow checks out the exact upstream tag, builds the source package, and
-creates a draft release with:
+The workflow derives the package tag from the manifest, such as
+`obico-u1-v2.2.8-r1`. It creates that tag at the installer repository commit
+that merged the manifest, then attaches:
 
 | Asset | Contents |
 | --- | --- |
