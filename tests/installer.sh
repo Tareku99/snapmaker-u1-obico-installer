@@ -19,6 +19,15 @@ if bash "$installer" --dry-run update --no-link; then fail "install-only flag ac
 # printer services. The installer still moves, extracts and copies real files.
 invoke() (
     source "$installer"
+    # Legacy upstream fixtures exercise explicit source downloads.
+    if [ -z "${CHECK_RELEASE:-}" ]; then
+        OBICO_TAG_EXPLICIT=1
+        fetch_release() {
+            mkdir -p "$STAGING_DIR/mock"
+            cp "$test_root/janus.tar.gz" "$STAGING_DIR/mock/obico-janus-u1-aarch64.tar.gz"
+            tar -czf "$STAGING_DIR/obico-u1.tar.gz" -C "$STAGING_DIR" mock
+        }
+    fi
     USERDATA="$printer/userdata"
     OBICO_DIR="$USERDATA/moonraker-src"
     OBICO_LOGS="$USERDATA/obico-logs"
@@ -34,7 +43,7 @@ invoke() (
     MOONRAKER_COMPONENT="$printer/components/obico_starter.py"
     MOONRAKER_INIT="$printer/restart"
     PERSISTENCE_MARKER="$printer/oem/.debug"
-    if [ -f "$test_root/janus.tar.gz.sha256" ]; then
+    if [ -z "${CHECK_RELEASE:-}" ] && [ -f "$test_root/janus.tar.gz.sha256" ]; then
         read -r JANUS_RELEASE_SHA256 _ < "$test_root/janus.tar.gz.sha256"
     fi
 
@@ -48,7 +57,9 @@ invoke() (
         while [ "$#" -gt 0 ]; do
             if [ "$1" = -o ]; then
                 if [ -f "$printer/fail-download" ]; then return 1; fi
-                if [[ "$2" = */janus.tar.gz ]]; then
+                if [ -n "${CHECK_RELEASE:-}" ]; then
+                    cp "$CHECK_RELEASE/obico-u1.tar.gz" "$2"
+                elif [[ "$2" = */janus.tar.gz ]]; then
                     cp "$test_root/janus.tar.gz" "$2"
                 else
                     cp "$test_root/source.tar.gz" "$2"
@@ -163,6 +174,24 @@ assert_old_install() {
     grep -Fqx '[obico_starter]' "$printer/extended/moonraker/05_obico.cfg"
     [ -z "$(find "$printer/userdata" -maxdepth 1 -name '.obico-install*' -print)" ]
 }
+
+if [ -n "${1:-}" ]; then
+    export CHECK_RELEASE="$1"
+    installer="$1/obico-install.sh"
+    new_printer combined
+    printf '2\nhttp://192.0.2.20:3334\n' | run install --no-link --no-autostart --native-video
+    [ -x "$printer/userdata/obico-janus/runtime/bin/janus" ]
+    run update
+    run restore
+    grep -q '^package = obico-u1-' "$printer/userdata/obico-version.cfg"
+    mkdir "$test_root/corrupt"
+    cp "$1/obico-u1.tar.gz" "$test_root/corrupt/"
+    printf 'bad' >> "$test_root/corrupt/obico-u1.tar.gz"
+    CHECK_RELEASE="$test_root/corrupt"
+    if run update; then fail "corrupted combined release accepted"; fi
+    run restore
+    exit 0
+fi
 
 new_printer dry-run
 existing_install

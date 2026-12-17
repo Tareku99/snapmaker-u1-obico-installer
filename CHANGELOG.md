@@ -4,11 +4,13 @@ All notable changes to **snapmaker_u1_obico** will be documented in this file.
 
 ---
 
-## **v2.2.0 — Unreleased**
+## **v2.2.0**
 
 ### Added
 - Build versioned Obico source-package archives automatically when a pinned package manifest is merged to `main`.
-- Ship the installer, Obico package, Janus runtime, checksums and corresponding sources in one Snapmaker U1 Obico release.
+- Download and verify one combined Obico and Janus package automatically. Install Janus only for native video.
+- Build Janus on ARM64 and provide matching sources, licenses and build scripts separately.
+- Download a fresh installer to replace older copies that use the retired standalone Janus URL.
 - Install or update from a verified local package archive using `--obico-bundle`.
 
 ### Changed

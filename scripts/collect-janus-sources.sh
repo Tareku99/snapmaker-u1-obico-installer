@@ -21,6 +21,7 @@ work=$(mktemp -d)
 tar -xOf "$output/obico-janus-u1-aarch64.tar.gz" PACKAGES > "$work/PACKAGES"
 sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
 apt-get -qq update
+apt-get -qq install --no-install-recommends dpkg-dev
 mkdir "$work/debian-sources"
 cd "$work/debian-sources"
 cut -f3,4 "$work/PACKAGES" | sort -u |

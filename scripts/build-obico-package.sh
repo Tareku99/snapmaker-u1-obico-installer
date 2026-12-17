@@ -44,7 +44,8 @@ package_version="${package_tag#obico-u1-}"
 package_dir="moonraker-obico-$package_version"
 package_root="$tmp_dir/$package_dir"
 mkdir "$package_root"
-git -C "$source_checkout" archive --format=tar "$upstream_tag" |
+git -C "$source_checkout" archive --format=tar "$upstream_tag" -- . \
+    ':(exclude)moonraker_obico/bin/janus/precomplied' |
     tar -xf - -C "$package_root"
 
 source_date_epoch="$(git -C "$source_checkout" show -s --format=%ct "$source_commit")"

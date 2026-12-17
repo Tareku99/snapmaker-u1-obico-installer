@@ -16,7 +16,8 @@ INSTALL_LOCK="$USERDATA/.obico-installer.lock"
 JANUS_DIR="$USERDATA/obico-janus"
 JANUS_RUNTIME="$JANUS_DIR/runtime"
 JANUS_OWNER="Snapmaker U1 Obico installer"
-JANUS_RELEASE_URL="https://github.com/Tareku99/snapmaker-u1-obico-installer/releases/download/janus-u1-v1.4.3-r1/obico-janus-u1-aarch64.tar.gz"
+RELEASE_URL="https://github.com/Tareku99/snapmaker-u1-obico-installer/releases/download/$INSTALLER_VERSION"
+RELEASE_SHA256=""
 JANUS_RELEASE_SHA256="f4972ae7cd04354cdccc96a4a9cbc7e58b3f9b66e0bcddf425487f4945542f7a"
 
 EXTENDED_CONFIG="/home/lava/printer_data/config/extended"
@@ -309,8 +310,31 @@ save_recovery_installer() {
     log "After a firmware update, run $recovery_path restore if Obico needs repair."
 }
 
+fetch_release() {
+    local dest="$STAGING_DIR/obico-u1.tar.gz"
+    if [ -z "$RELEASE_SHA256" ]; then
+        # Repository copies read the same pins embedded in the release installer.
+        curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 \
+            "$RELEASE_URL/obico-install.sh" -o "$STAGING_DIR/pins" ||
+            error "Could not download release pins for $INSTALLER_VERSION."
+        RELEASE_SHA256=$(sed -n 's/^RELEASE_SHA256="\([0-9a-f]\{64\}\)"$/\1/p' "$STAGING_DIR/pins")
+        JANUS_RELEASE_SHA256=$(sed -n 's/^JANUS_RELEASE_SHA256="\([0-9a-f]\{64\}\)"$/\1/p' "$STAGING_DIR/pins")
+    fi
+    [[ "$RELEASE_SHA256" =~ ^[0-9a-f]{64}$ && "$JANUS_RELEASE_SHA256" =~ ^[0-9a-f]{64}$ ]] ||
+        error "Invalid release checksums."
+    curl -fsSL --retry 2 --connect-timeout 10 --max-time 600 \
+        "$RELEASE_URL/obico-u1.tar.gz" -o "$dest" || error "Could not download $INSTALLER_VERSION."
+    printf '%s  %s\n' "$RELEASE_SHA256" "$dest" | sha256sum -c - >/dev/null ||
+        error "Combined package checksum mismatch."
+}
+
 download_obico() {
     mkdir "$STAGING_DIR/source"
+    if [ -z "$OBICO_ARCHIVE" ] && [ "$OBICO_TAG_EXPLICIT" -eq 0 ]; then
+        fetch_release
+        OBICO_ARCHIVE="$STAGING_DIR/obico-u1.tar.gz"
+        OBICO_BUNDLE_SHA256="$RELEASE_SHA256"
+    fi
 
     if [ -n "$OBICO_ARCHIVE" ]; then
         local expected="$OBICO_BUNDLE_SHA256" sidecar="$OBICO_ARCHIVE.sha256"
@@ -322,8 +346,12 @@ download_obico() {
         fi
         [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]] ||
             error "Obico source package checksum must contain 64 hexadecimal characters."
-        cp -- "$OBICO_ARCHIVE" "$STAGING_DIR/obico.tar.gz" ||
+        if [ "$OBICO_ARCHIVE" = "$STAGING_DIR/obico-u1.tar.gz" ]; then
+            mv "$OBICO_ARCHIVE" "$STAGING_DIR/obico.tar.gz"
+        else
+            cp -- "$OBICO_ARCHIVE" "$STAGING_DIR/obico.tar.gz" ||
             error "Could not stage the Obico source package archive."
+        fi
         actual=$(sha256sum "$STAGING_DIR/obico.tar.gz") || error "Could not hash the Obico source package archive."
         [ "${actual%% *}" = "${expected,,}" ] ||
             error "Obico source package archive does not match the expected SHA-256."
@@ -373,6 +401,14 @@ download_obico() {
         fi
         OBICO_TAG="$upstream_tag"
         OBICO_PACKAGE_TAG="$package_tag"
+        local bundled="$STAGING_DIR/source/obico-janus-u1-aarch64.tar.gz"
+        if [ -f "$bundled" ]; then
+            mv "$bundled" "$STAGING_DIR/bundled-janus.tar.gz"
+            if [ -z "$RELEASE_SHA256" ] && [ -z "$JANUS_ARCHIVE" ]; then
+                actual=$(sha256sum "$STAGING_DIR/bundled-janus.tar.gz")
+                JANUS_RELEASE_SHA256="${actual%% *}"
+            fi
+        fi
         rm -- "$STAGING_DIR/obico.tar.gz"
     else
         local ref="refs/tags/$OBICO_TAG"
@@ -447,6 +483,13 @@ janus_runtime_owned() {
 }
 
 janus_runtime_matches() {
+    if [[ "$COMMAND" == restore || "$COMMAND" == doctor ]]; then
+        local installed
+        installed=$(sed -n 's/^janus_sha256 = \([0-9a-f]\{64\}\)$/\1/p' "$OBICO_VERSION_CFG")
+        if [[ "$installed" =~ ^[0-9a-f]{64}$ ]]; then
+            JANUS_RELEASE_SHA256="$installed"
+        fi
+    fi
     janus_runtime_owned &&
         [ ! -L "$JANUS_RUNTIME/.archive-sha256" ] &&
         [ ! -L "$JANUS_RUNTIME/.runtime-sha256" ] &&
@@ -473,10 +516,13 @@ stage_janus_bundle() {
 
     local actual
     if [ -z "$JANUS_ARCHIVE" ]; then
-        log "Downloading the ARM64 Janus bundle..."
-        curl -fsSL --retry 2 --connect-timeout 10 --max-time 180 \
-            "$JANUS_RELEASE_URL" -o "$STAGING_DIR/janus.tar.gz" ||
-            error "Could not download the pinned Janus release."
+        if [ -f "$STAGING_DIR/bundled-janus.tar.gz" ]; then
+            mv "$STAGING_DIR/bundled-janus.tar.gz" "$STAGING_DIR/janus.tar.gz"
+        else
+            fetch_release
+            tar -xzOf "$STAGING_DIR/obico-u1.tar.gz" --wildcards '*/obico-janus-u1-aarch64.tar.gz' \
+                > "$STAGING_DIR/janus.tar.gz" || error "Missing Janus runtime."
+        fi
     else
         [ -f "$JANUS_ARCHIVE" ] || error "The local copy of the pinned Janus archive is missing."
         cp -- "$JANUS_ARCHIVE" "$STAGING_DIR/janus.tar.gz"
@@ -659,6 +705,7 @@ write_version_file() {
     fi
     if [ "$NATIVE_VIDEO" -eq 1 ]; then
         printf 'native_video = true\n' >> "$STAGING_DIR/version"
+        printf 'janus_sha256 = %s\n' "$JANUS_RELEASE_SHA256" >> "$STAGING_DIR/version"
     fi
     mv -- "$STAGING_DIR/version" "$OBICO_VERSION_CFG"
 }

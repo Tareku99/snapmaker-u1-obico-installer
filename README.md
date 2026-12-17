@@ -10,7 +10,7 @@ You need [Paxx Extended Firmware](https://github.com/paxx12-snapmaker-u1/Snapmak
 
 ```bash
 curl -fsSLo /tmp/obico-install.sh \
-  https://raw.githubusercontent.com/Tareku99/snapmaker-u1-obico-installer/main/obico-install.sh
+  https://github.com/Tareku99/snapmaker-u1-obico-installer/releases/latest/download/obico-install.sh
 ```
 
 **2. Run it and choose your server.**
@@ -43,17 +43,20 @@ bash /tmp/obico-install.sh update
 
 `update` keeps your server settings, printer link, and existing autostart settings. The installer downloads the replacement before stopping Obico. It attempts to restore the previous installation if dependency installation or the Moonraker restart check fails. If Moonraker comes up but Obico has yet to start, the installer prints a warning and keeps the update. Check the logs and the printer's status in Obico.
 
-Use `install` when setting up Obico for the first time or when you intend to replace the configuration and link again. Both commands download from upstream `master` by default. To select a release, add its tag after the command, for example `bash /tmp/obico-install.sh update v2.2.8`. [Upstream Obico releases](https://github.com/TheSpaghettiDetective/moonraker-obico/releases)
+Both commands download and verify the combined package matching the installer.
+Use a fresh installer for each upgrade. Advanced users can request an upstream
+source tag explicitly with `bash /tmp/obico-install.sh update v2.2.8`.
 
 ## Install or update from a versioned package
 
 Each [Snapmaker U1 Obico release](https://github.com/Tareku99/snapmaker-u1-obico-installer/releases)
-includes the installer, Obico source package and optional Janus runtime.
-Download `obico-install.sh`, the Obico archive and its matching `.sha256` file to
-`/tmp` on the printer. Substitute the downloaded archive name below.
+includes Obico and optional Janus in one archive. Normally you only download
+`obico-install.sh`. To transfer the package manually, also copy `obico-u1.tar.gz`
+and its `.sha256` file to `/tmp` on the printer. The separate
+`obico-u1-sources.tar.gz` contains [third-party sources and notices](THIRD_PARTY_NOTICES.md).
 
 ```bash
-bash /tmp/obico-install.sh install --obico-bundle /tmp/obico-u1-vX.Y.Z-rN.tar.gz
+bash /tmp/obico-install.sh install --obico-bundle /tmp/obico-u1.tar.gz
 ```
 
 For an existing installation, use `update` in place of `install`. The
@@ -85,10 +88,10 @@ Later updates reuse the verified copy and keep the linked config. Native video
 uses this runtime and its own PID files. Uninstall removes the managed runtime
 and leaves any other Janus installation in place.
 
-To verify a draft release, copy its runtime archive to the printer, then run:
+For a draft, copy the installer, combined archive and checksum to the printer and run:
 
 ```bash
-bash /tmp/obico-install.sh update --janus-bundle /tmp/obico-janus-u1-aarch64.tar.gz
+bash /tmp/obico-install.sh update --native-video --obico-bundle /tmp/obico-u1.tar.gz
 ```
 
 The local archive must match the same pinned checksum as the download. An
