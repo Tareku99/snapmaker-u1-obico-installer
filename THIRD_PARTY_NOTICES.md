@@ -14,7 +14,13 @@ retains its own license and copyright notices.
   referenced Debian license texts. PACKAGES lists binary and source versions.
 
 Download obico-u1-sources.tar.gz beside the runtime at the same release for
-the corresponding sources, Debian patches, notices and build scripts.
+the corresponding sources, Debian patches, notices, tests and build scripts.
+The top-level obico-install.sh includes the U1 runtime changes. Run
+`bash scripts/prepare-release.sh /tmp/u1-output` from the extracted source
+directory on ARM64 Ubuntu with Docker, Git, Bash, GNU tar and Python 3.
+Use a new output directory. The build downloads the pinned upstream sources
+and resolves Debian packages from the configured mirrors. To inspect the
+exact Debian versions used for this release, see PACKAGES.
 Extract it and see scripts/build-u1-janus.sh for compiler options and the
 ARM64 container image. The Debian source tar contains .dsc files and their
 associated archives. Use dpkg-source -x on a .dsc to unpack a source package.

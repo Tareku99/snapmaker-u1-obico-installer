@@ -27,7 +27,7 @@ cp "$work/native/janus-$JANUS_VERSION-source.tar.gz" "$work/native/obico-janus-u
 printf '%s  %s\n' "$JANUS_SOURCE_SHA256" "$src/janus-$JANUS_VERSION-source.tar.gz" | sha256sum -c -
 tar -xzf "$work/native/$runtime" -C "$src" licenses PACKAGES BUILD-INFO
 tar -xOf "$src/obico-janus-u1-debian-sources.tar" debian-sources/PACKAGES | cmp - "$src/PACKAGES"
-cp -r scripts package LICENSE.md THIRD_PARTY_NOTICES.md "$src/"
+cp -r scripts tests package LICENSE.md THIRD_PARTY_NOTICES.md "$src/"
 tar -czf "$out/obico-u1.tar.gz" -C "$work" "$root"
 (cd "$out" && sha256sum obico-u1.tar.gz > obico-u1.tar.gz.sha256)
 read -r hash _ < "$out/obico-u1.tar.gz.sha256"
