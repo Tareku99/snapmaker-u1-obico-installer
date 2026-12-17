@@ -3,7 +3,7 @@
 set -e
 set -o pipefail
 
-INSTALLER_VERSION="v2.1.0"
+INSTALLER_VERSION="v2.2.0"
 
 USERDATA="/userdata"
 OBICO_DIR="$USERDATA/moonraker-src"
@@ -30,6 +30,10 @@ U1_H264_URL="http://127.0.0.1/webcam/stream.h264"
 
 COMMAND=""
 OBICO_TAG="master"
+OBICO_TAG_EXPLICIT=0
+OBICO_ARCHIVE=""
+OBICO_BUNDLE_SHA256=""
+OBICO_PACKAGE_TAG=""
 DRY_RUN=0
 DEBUG=0
 INSTALL_NO_LINK=0
@@ -78,6 +82,10 @@ Install and update flags:
   --native-video     Enable experimental native H.264 for self-hosted Obico
   --janus-bundle PATH
                      Test a local copy of the exact pinned Janus release
+  --obico-bundle PATH
+                     Install from a versioned Obico source package archive
+  --obico-bundle-sha256 HASH
+                     Expected SHA-256; otherwise read PATH.sha256
 
 Uninstall flags:
   --keep-config      Save the config in the backup directory and keep logs
@@ -101,6 +109,18 @@ parse_args() {
                 JANUS_ARCHIVE="$1"
                 ENABLE_NATIVE_VIDEO=1
                 ;;
+            --obico-bundle)
+                shift
+                [ "$#" -gt 0 ] && [ -n "$1" ] && [[ "$1" != -* ]] ||
+                    error "--obico-bundle requires an archive path."
+                OBICO_ARCHIVE="$1"
+                ;;
+            --obico-bundle-sha256)
+                shift
+                [ "$#" -gt 0 ] && [ -n "$1" ] && [[ "$1" != -* ]] ||
+                    error "--obico-bundle-sha256 requires a SHA-256 value."
+                OBICO_BUNDLE_SHA256="$1"
+                ;;
             -h|--help) print_usage; exit 0 ;;
             install|update|uninstall|restore|backup|doctor)
                 [ -z "$COMMAND" ] || error "Multiple commands specified: '$COMMAND' and '$1'."
@@ -121,6 +141,17 @@ parse_args() {
 
     COMMAND="${COMMAND:-install}"
     OBICO_TAG="${version:-master}"
+    [ -z "$version" ] || OBICO_TAG_EXPLICIT=1
+    if [ -n "$OBICO_ARCHIVE" ]; then
+        [ "$COMMAND" = install ] || [ "$COMMAND" = update ] ||
+            error "--obico-bundle applies to install or update."
+        if [ -n "$OBICO_BUNDLE_SHA256" ]; then
+            [[ "$OBICO_BUNDLE_SHA256" =~ ^[[:xdigit:]]{64}$ ]] ||
+                error "--obico-bundle-sha256 must contain 64 hexadecimal characters."
+        fi
+    elif [ -n "$OBICO_BUNDLE_SHA256" ]; then
+        error "--obico-bundle-sha256 requires --obico-bundle."
+    fi
     if [ "$COMMAND" != install ] && { [ "$INSTALL_NO_LINK" -eq 1 ] || [ "$INSTALL_NO_AUTOSTART" -eq 1 ]; }; then
         error "--no-link and --no-autostart apply to install only."
     fi
@@ -147,12 +178,20 @@ confirm_yes() {
 show_plan() {
     case "$COMMAND" in
         install)
-            log "Dry run: install Obico $OBICO_TAG, configure the server and restart Moonraker."
+            if [ -n "$OBICO_ARCHIVE" ]; then
+                log "Dry run: install Obico from source package $OBICO_ARCHIVE, configure the server and restart Moonraker."
+            else
+                log "Dry run: install Obico $OBICO_TAG, configure the server and restart Moonraker."
+            fi
             if [ "$INSTALL_NO_LINK" -eq 0 ]; then log "Would run printer linking."; fi
             if [ "$INSTALL_NO_AUTOSTART" -eq 0 ]; then log "Would install Moonraker autostart."; fi
             ;;
         update)
-            log "Dry run: update Obico to $OBICO_TAG, preserve config and restart Moonraker."
+            if [ -n "$OBICO_ARCHIVE" ]; then
+                log "Dry run: update Obico from source package $OBICO_ARCHIVE, preserve config and restart Moonraker."
+            else
+                log "Dry run: update Obico to $OBICO_TAG, preserve config and restart Moonraker."
+            fi
             ;;
         uninstall)
             log "Dry run: stop Obico, remove the installation and restart Moonraker."
@@ -271,25 +310,92 @@ save_recovery_installer() {
 }
 
 download_obico() {
-    local ref="refs/tags/$OBICO_TAG"
-    if [ "$OBICO_TAG" = master ]; then
-        ref="refs/heads/master"
+    mkdir "$STAGING_DIR/source"
+
+    if [ -n "$OBICO_ARCHIVE" ]; then
+        local expected="$OBICO_BUNDLE_SHA256" sidecar="$OBICO_ARCHIVE.sha256"
+        local actual entry root="" package_tag package_version upstream_repository upstream_tag upstream_commit format
+        [ -f "$OBICO_ARCHIVE" ] || error "Obico source package archive is missing: $OBICO_ARCHIVE."
+        if [ -z "$expected" ]; then
+            [ -f "$sidecar" ] || error "Obico source package checksum file is missing: $sidecar."
+            expected=$(awk 'NR == 1 { print $1; exit }' "$sidecar")
+        fi
+        [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]] ||
+            error "Obico source package checksum must contain 64 hexadecimal characters."
+        cp -- "$OBICO_ARCHIVE" "$STAGING_DIR/obico.tar.gz" ||
+            error "Could not stage the Obico source package archive."
+        actual=$(sha256sum "$STAGING_DIR/obico.tar.gz") || error "Could not hash the Obico source package archive."
+        [ "${actual%% *}" = "${expected,,}" ] ||
+            error "Obico source package archive does not match the expected SHA-256."
+
+        local listing
+        listing=$(tar -tzf "$STAGING_DIR/obico.tar.gz") ||
+            error "Obico source package archive is not a valid gzip tarball."
+        while IFS= read -r entry; do
+            [ -n "$entry" ] || continue
+            case "$entry" in
+                /*|../*|*/../*|*/..) error "Obico source package contains an unsafe archive path." ;;
+            esac
+            [[ "$entry" == */* ]] || error "Obico source package must have one top-level directory."
+            [ -n "$root" ] || root="${entry%%/*}"
+            [ "${entry%%/*}" = "$root" ] ||
+                error "Obico source package must contain one top-level directory."
+        done <<< "$listing"
+        [ -n "$root" ] || error "Obico source package archive is empty."
+
+        log "Installing from verified Obico source package..."
+        [ "$DEBUG" -eq 0 ] || log "Package directory: $root; staging files in $STAGING_DIR"
+        tar --strip-components=1 -xzf "$STAGING_DIR/obico.tar.gz" -C "$STAGING_DIR/source" ||
+            error "Could not extract the Obico source package archive."
+        [ -f "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" ] ||
+            error "Obico source package manifest is missing."
+        format=$(sed -n 's/^format=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
+        package_tag=$(sed -n 's/^package_tag=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
+        package_version=$(sed -n 's/^package_version=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
+        upstream_repository=$(sed -n 's/^upstream_repository=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
+        upstream_tag=$(sed -n 's/^upstream_tag=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
+        upstream_commit=$(sed -n 's/^upstream_commit=//p' "$STAGING_DIR/source/OBICO-PACKAGE-MANIFEST" | head -n 1)
+        [ "$format" = "1" ] || error "Obico source package manifest format is unsupported."
+        [[ "$package_tag" =~ ^obico-u1-v[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]] ||
+            error "Obico source package has an invalid package tag."
+        [ "$package_version" = "${package_tag#obico-u1-}" ] ||
+            error "Obico source package version does not match its package tag."
+        [ "$root" = "moonraker-obico-$package_version" ] ||
+            error "Obico source package directory does not match its manifest."
+        [ "$upstream_repository" = "https://github.com/TheSpaghettiDetective/moonraker-obico.git" ] ||
+            error "Obico source package manifest names an unexpected upstream repository."
+        [[ "$upstream_tag" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] ||
+            error "Obico source package has an invalid upstream tag."
+        [[ "$upstream_commit" =~ ^[[:xdigit:]]{40}$ ]] ||
+            error "Obico source package has an invalid upstream commit."
+        if [ "$OBICO_TAG_EXPLICIT" -eq 1 ] && [ "$OBICO_TAG" != "$upstream_tag" ]; then
+            error "Requested Obico version $OBICO_TAG does not match package version $upstream_tag."
+        fi
+        OBICO_TAG="$upstream_tag"
+        OBICO_PACKAGE_TAG="$package_tag"
+        rm -- "$STAGING_DIR/obico.tar.gz"
+    else
+        local ref="refs/tags/$OBICO_TAG"
+        if [ "$OBICO_TAG" = master ]; then
+            ref="refs/heads/master"
+        fi
+
+        log "Downloading moonraker-obico $OBICO_TAG..."
+        if [ "$DEBUG" -eq 1 ]; then
+            log "GitHub archive ref: $ref"
+            log "Staging files in $STAGING_DIR"
+        fi
+        curl -fsSL --retry 2 --connect-timeout 10 --max-time 180 \
+            "https://github.com/TheSpaghettiDetective/moonraker-obico/archive/$ref.tar.gz" \
+            -o "$STAGING_DIR/obico.tar.gz" || error "Could not download Obico $OBICO_TAG."
+        tar --strip-components=1 -xzf "$STAGING_DIR/obico.tar.gz" -C "$STAGING_DIR/source" ||
+            error "Could not extract Obico $OBICO_TAG."
+        rm -- "$STAGING_DIR/obico.tar.gz"
     fi
 
-    log "Downloading moonraker-obico $OBICO_TAG..."
-    if [ "$DEBUG" -eq 1 ]; then
-        log "GitHub archive ref: $ref"
-        log "Staging files in $STAGING_DIR"
-    fi
-    mkdir "$STAGING_DIR/source"
-    curl -fsSL --retry 2 --connect-timeout 10 --max-time 180 \
-        "https://github.com/TheSpaghettiDetective/moonraker-obico/archive/$ref.tar.gz" \
-        -o "$STAGING_DIR/obico.tar.gz" || error "Could not download Obico $OBICO_TAG."
-    tar --strip-components=1 -xzf "$STAGING_DIR/obico.tar.gz" -C "$STAGING_DIR/source"
     [ -f "$STAGING_DIR/source/requirements.txt" ] &&
         [ -d "$STAGING_DIR/source/moonraker_obico" ] ||
         error "The downloaded archive is missing expected Obico files."
-    rm -- "$STAGING_DIR/obico.tar.gz"
 }
 
 move_aside() {
@@ -548,6 +654,9 @@ link_printer() (
 
 write_version_file() {
     printf 'version = %s\ninstaller = %s\n' "$OBICO_TAG" "$INSTALLER_VERSION" > "$STAGING_DIR/version"
+    if [ -n "$OBICO_PACKAGE_TAG" ]; then
+        printf 'package = %s\n' "$OBICO_PACKAGE_TAG" >> "$STAGING_DIR/version"
+    fi
     if [ "$NATIVE_VIDEO" -eq 1 ]; then
         printf 'native_video = true\n' >> "$STAGING_DIR/version"
     fi

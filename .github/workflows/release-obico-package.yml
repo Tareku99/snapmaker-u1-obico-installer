@@ -1,0 +1,88 @@
+name: Release Obico source package
+
+on:
+  push:
+    tags:
+      - 'obico-u1-v*-r*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: obico-package-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and draft package release
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out installer repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Parse package tag
+        id: package
+        shell: bash
+        run: |
+          package_tag="$GITHUB_REF_NAME"
+          if [[ "$package_tag" =~ ^obico-u1-v([0-9]+\.[0-9]+\.[0-9]+)-r([0-9]+)$ ]]; then
+            upstream_tag="v${BASH_REMATCH[1]}"
+          else
+            echo "Unexpected Obico package tag: $package_tag" >&2
+            exit 1
+          fi
+          echo "package_tag=$package_tag" >> "$GITHUB_OUTPUT"
+          echo "upstream_tag=$upstream_tag" >> "$GITHUB_OUTPUT"
+
+      - name: Check out pinned upstream Obico source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: TheSpaghettiDetective/moonraker-obico
+          ref: ${{ steps.package.outputs.upstream_tag }}
+          path: upstream/moonraker-obico
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build source package and checksum
+        env:
+          PACKAGE_TAG: ${{ steps.package.outputs.package_tag }}
+          UPSTREAM_TAG: ${{ steps.package.outputs.upstream_tag }}
+        shell: bash
+        run: |
+          bash scripts/build-obico-package.sh \
+            "$PACKAGE_TAG" \
+            "$UPSTREAM_TAG" \
+            upstream/moonraker-obico \
+            "$RUNNER_TEMP/obico-release"
+
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_TAG: ${{ steps.package.outputs.package_tag }}
+          UPSTREAM_TAG: ${{ steps.package.outputs.upstream_tag }}
+        shell: bash
+        run: |
+          if gh release view "$PACKAGE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "A release already exists for $PACKAGE_TAG." >&2
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          Obico source package for the Snapmaker U1.
+
+          - Upstream source: TheSpaghettiDetective/moonraker-obico $UPSTREAM_TAG
+          - Archive: $PACKAGE_TAG.tar.gz
+          - SHA-256: $PACKAGE_TAG.tar.gz.sha256
+
+          This draft contains the exact source package and checksum. Validate it on a U1 before publishing.
+          EOF
+          gh release create "$PACKAGE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --draft \
+            --title "$PACKAGE_TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            "$RUNNER_TEMP/obico-release/$PACKAGE_TAG.tar.gz" \
+            "$RUNNER_TEMP/obico-release/$PACKAGE_TAG.tar.gz.sha256" \
+            "$RUNNER_TEMP/obico-release/$PACKAGE_TAG.manifest"
