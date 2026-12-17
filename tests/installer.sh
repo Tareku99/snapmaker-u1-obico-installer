@@ -19,6 +19,13 @@ if bash "$installer" --dry-run update --no-link; then fail "install-only flag ac
 # printer services. The installer still moves, extracts and copies real files.
 invoke() (
     source "$installer"
+    # Legacy upstream fixtures exercise explicit source downloads.
+    OBICO_TAG_EXPLICIT=1
+    fetch_release() {
+        mkdir -p "$STAGING_DIR/mock"
+        cp "$test_root/janus.tar.gz" "$STAGING_DIR/mock/obico-janus-u1-aarch64.tar.gz"
+        tar -czf "$STAGING_DIR/obico-u1.tar.gz" -C "$STAGING_DIR" mock
+    }
     USERDATA="$printer/userdata"
     OBICO_DIR="$USERDATA/moonraker-src"
     OBICO_LOGS="$USERDATA/obico-logs"

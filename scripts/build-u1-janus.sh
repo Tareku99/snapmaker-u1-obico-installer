@@ -78,6 +78,7 @@ install -m 755 "$work/install/usr/bin/janus" "$runtime/bin/janus"
 install -m 755 "$work/install/usr/lib/janus/plugins/libjanus_streaming.so" "$runtime/lib/janus/plugins/"
 install -m 755 "$work/install/usr/lib/janus/transports/libjanus_websockets.so" "$runtime/lib/janus/transports/"
 cp COPYING "$runtime/licenses/janus-gateway"
+cp -rL /usr/share/common-licenses "$runtime/licenses/"
 
 objects=("$runtime/bin/janus" "$runtime/lib/janus/plugins/libjanus_streaming.so"
     "$runtime/lib/janus/transports/libjanus_websockets.so")
@@ -112,7 +113,7 @@ awk '$2 == "=>" && $3 ~ /^\// { print $1, $3 }' "$work/linked-libraries" |
         package=${owner%%: *}
         dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' "$package"
         copyright="/usr/share/doc/${package%%:*}/copyright"
-        if [ -f "$copyright" ]; then cp -L "$copyright" "$runtime/licenses/${package%%:*}"; fi
+        cp -L "$copyright" "$runtime/licenses/${package%%:*}"
     done | sort -u > "$runtime/PACKAGES"
 
 LD_LIBRARY_PATH="$runtime/lib" "$runtime/bin/janus" --version

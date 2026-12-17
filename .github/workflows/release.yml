@@ -9,74 +9,66 @@ on:
     paths:
       - package/obico-release.env
       - .github/workflows/release.yml
-      - scripts/build-obico-package.sh
-      - scripts/prepare-release.sh
+      - scripts/*.sh
+      - obico-install.sh
 
 permissions:
   contents: read
 
 jobs:
-  preview:
-    if: github.event_name == 'pull_request'
-    name: Check release assets
-    runs-on: ubuntu-24.04
+  build:
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: bash scripts/prepare-release.sh "$RUNNER_TEMP/release"
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          compression-level: 0
+          retention-days: 7
 
-  package:
+  draft:
     if: github.event_name == 'push'
-    name: Assemble installer, Obico and Janus
+    needs: build
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@v4
         with:
-          persist-credentials: false
-
-      - name: Prepare and verify release files
-        shell: bash
-        run: bash scripts/prepare-release.sh "$RUNNER_TEMP/release"
-
-      - name: Draft Snapmaker U1 Obico release
+          name: release
+      - name: Create or update unpublished draft
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          source "$RUNNER_TEMP/release-vars"
+          sha256sum -c obico-u1.tar.gz.sha256
+          version=$(sed -n 's/^INSTALLER_VERSION="\(v[0-9.]*\)"$/\1/p' obico-install.sh)
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           title="Snapmaker U1 Obico $version"
-          notes="$RUNNER_TEMP/notes.md"
-          files=("$RUNNER_TEMP/release/"*)
-          if gh release view "$version" >/dev/null 2>&1; then
-            echo "Release $version already exists. Bump the installer version." >&2
-            exit 1
-          fi
+          cat > notes.md <<'EOF'
+          Download **obico-install.sh** to /tmp on your U1 running Paxx Extended Firmware.
+          While idle, connect as root over SSH and run:
 
-          # Migrate the initial three-file Obico draft once.
-          if [[ "$version" == v2.2.0 ]]; then
-            old=obico-u1-v2.2.8-r1
-            metadata=$(gh release view "$old" --json databaseId,isDraft,assets)
-            jq -e '.databaseId == 485857007 and .isDraft and (.assets | length <= 8)' <<< "$metadata"
-            missing=()
-            for file in "${files[@]}"; do
-              if ! jq -e --arg name "${file##*/}" '.assets | any(.name == $name)' <<< "$metadata"; then
-                missing+=("$file")
-                continue
-              fi
-              digest=$(sha256sum "$file" | cut -d' ' -f1)
-              jq -e --arg name "${file##*/}" --arg sha "sha256:$digest" \
-                '.assets | any(.name == $name and .digest == $sha)' <<< "$metadata"
-            done
-            if (( ${#missing[@]} )); then
-              gh release upload "$old" "${missing[@]}"
-            fi
-            gh release edit "$old" --tag "$version" --target "$GITHUB_SHA" \
-              --draft --title "$title" --notes-file "$notes"
+          ~~~bash
+          bash /tmp/obico-install.sh install
+          ~~~
+
+          Use **update** for a linked printer. Add **--native-video** for self-hosted H.264.
+          The installer downloads and verifies **obico-u1.tar.gz** automatically.
+          **obico-u1-sources.tar.gz** contains corresponding sources, build scripts
+          and license notices for Obico, Janus and the bundled Debian libraries.
+          EOF
+          files=(obico-install.sh obico-u1.tar.gz obico-u1.tar.gz.sha256 obico-u1-sources.tar.gz)
+          if gh release view "$version" --json isDraft > state.json; then
+            jq -e '.isDraft' state.json
+            gh release upload "$version" "${files[@]}" --clobber
+            gh release edit "$version" --draft --target "$GITHUB_SHA" --title "$title" --notes-file notes.md
           else
-            gh release create "$version" --target "$GITHUB_SHA" --draft \
-              --title "$title" --notes-file "$notes" "${files[@]}"
+            gh release create "$version" --draft --target "$GITHUB_SHA" --title "$title" --notes-file notes.md "${files[@]}"
           fi
