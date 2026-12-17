@@ -2,10 +2,15 @@
 
 ## Decision
 
-Keep the SSH installer supported for current installs and recovery. Make a
-Paxx-managed package the target for normal installation, updates, and removal
-once the firmware integration is available and validated on a printer. Keep
-the SSH script as a recovery and compatibility path after that transition.
+Proceed with versioned Obico package releases in this repository without
+waiting for a Paxx firmware change. The existing SSH installer can install
+and update those pinned releases, making the Obico payload reproducible. This
+does not add a firmware UI entry or remove the SSH step.
+
+Keep the SSH installer supported for current installs and recovery. Treat a
+Paxx-managed install as a later optional integration; it would make normal
+setup and lifecycle management available through the firmware UI, while the
+SSH script remains useful for recovery and older firmware.
 
 The current installer writes `obico_starter.py` into Moonraker's components
 directory and adds `[obico_starter]` to the Extended Moonraker config. The
@@ -16,49 +21,76 @@ shutdown, and removal lifecycle. The managed integration should also retire
 the legacy Moonraker component safely so an obsolete `[obico_starter]` section
 cannot remain unparsed.
 
+## What can ship without Paxx
+
+This repository can publish a tagged, immutable Obico runtime archive with a
+matching SHA-256 file, pin the upstream Obico source and dependency inputs,
+and update `obico-install.sh` to fetch and verify that release. That work can
+proceed independently and improves repeatability. Users would still use the
+current SSH bootstrap to install or repair it; the firmware would not discover
+the release by itself.
+
+## Automatic recovery without a Paxx change
+
+Paxx's [data persistence docs](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware/blob/develop/docs/data_persistence.md)
+say firmware upgrades remove persisted system-level changes and `/oem/.debug`,
+while `/home/lava/printer_data` persists. Its [custom include docs](https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware/blob/develop/docs/klipper_includes.md)
+document persistent Klipper and Moonraker config includes. Klipper's
+[`delayed_gcode`](https://www.klipper3d.org/Command_Templates.html#delayed-gcodes)
+can run after Klipper becomes ready, but a macro needs a shell command bridge
+to execute `/userdata/obico-install.sh restore`. The current Paxx
+documentation and source do not establish that such a bridge is bundled and
+survives firmware upgrades.
+
+Before adding an automatic restore macro, verify that the target firmware has
+a persistent shell command bridge after an upgrade. If it does, the Obico
+installer can add an idempotent macro that checks for the missing component,
+runs `restore` only when needed, and lets the script restart Moonraker. If it
+does not, an Obico-only change cannot launch the repair script at boot; the
+current SSH restore remains necessary after an upgrade. A macro by itself
+cannot provide the missing shell execution path.
+
 ## Stages
 
-### 1. Agree on the package boundary
+### 1. Build a standalone release now
 
-Before building a public managed package, agree with Paxx maintainers on:
+Build a reproducible runtime archive from an exact upstream Obico revision
+and pinned dependency inputs. Do not build release assets from a moving
+`master` reference.
 
-- The package name, version format, archive layout, and install directory.
-- Which account runs Obico and how the firmware starts and stops it.
-- Where the linked Obico config, logs, and other persistent state live across
-  package upgrades and firmware updates.
-- How Obico Python dependencies are pinned and installed on the printer.
-- How an existing SSH installation is detected and migrated without losing
-  its server address, access token, camera settings, or autostart behavior.
-- How disabling or removing the integration stops Obico and cleans up only
-  files owned by the managed integration.
+- Publish an immutable, versioned `.tar.gz` or `.zip` asset with a matching
+  SHA-256 file and source/build metadata.
+- Update the SSH installer to fetch and verify this release while preserving
+  the existing config and recovery behavior.
+- Add CI checks for archive structure, version metadata, and checksum
+  generation before enabling tag-based publication. Gate publication on
+  review and printer validation.
+
+### 2. Check the automatic repair hook
+
+Verify on the printer whether a supported shell command bridge is available
+and still present after firmware upgrade. If not, document SSH `restore` as
+the required repair step and avoid shipping a macro that cannot execute it.
+
+### 3. Add Paxx package support if adopted later
 
 Paxx's current `extended-pkg` design uses a version-pinned archive URL and
-SHA-256 digest. The firmware package definition and Firmware Config action
-belong in the Paxx repository; this repository must not claim to complete
-those firmware-side changes.
+SHA-256 digest. A later firmware change would still need a package definition
+and Firmware Config lifecycle hooks. Before that work, agree on:
 
-### 2. Prepare a managed release in this repository
+- Package name, version format, archive layout, and install directory.
+- Runtime account and how the firmware starts and stops Obico.
+- Persistent config, logs, and state locations.
+- How dependencies are installed on the printer.
+- How existing SSH installs migrate without losing their Obico link or
+  camera settings.
+- How disable and removal stop Obico and clean only managed files.
 
-- Add a reproducible managed-package build that uses an exact upstream Obico
-  source revision and pinned dependency inputs. Do not build release assets
-  from a moving `master` reference.
-- Keep persistent config and runtime state outside the versioned package
-  directory so package upgrades can replace application files safely.
-- Provide a small, platform-neutral managed-mode contract for the package
-  launcher. The package must not install a second autostart mechanism or
-  compete with the firmware's service lifecycle.
-- Publish an immutable, versioned `.tar.gz` or `.zip` release asset and a
-  matching SHA-256 file. Record the source revision and build inputs in the
-  release metadata.
-- Add CI checks for archive structure, version metadata, and checksum
-  generation before enabling tag-based publication. Keep release publication
-  gated on review and printer validation.
+The firmware package definition and Firmware Config action belong in the
+Paxx repository. A release asset from this repository alone does not complete
+that integration.
 
-The archive should contain the payload that Paxx's package manager installs,
-not just a copy of `obico-install.sh`. The SSH installer remains a separate
-entry point for manual setup and recovery.
-
-### 3. Integrate and migrate in Paxx
+### 4. Integrate and migrate in Paxx
 
 Paxx can then add a package definition pinned to the tested release URL and
 SHA-256, plus the firmware configuration and lifecycle hooks. The integration
@@ -71,7 +103,7 @@ include and component only after confirming they are the Obico files created
 by this installer. It must not remove unrelated Moonraker components or user
 configuration.
 
-### 4. Validate before changing the recommended install path
+### 5. Validate before changing the recommended install path
 
 On a U1 with Paxx Extended Firmware, verify:
 
