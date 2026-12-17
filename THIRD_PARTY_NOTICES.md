@@ -5,7 +5,8 @@ retains its own license and copyright notices.
 
 * Moonraker-Obico (The Spaghetti Detective) ships as source under GNU AGPLv3.
   See LICENSE in the package and OBICO-PACKAGE-MANIFEST for the upstream
-  commit. The installer applies U1 native video changes locally when enabled.
+  commit. The U1 package omits precompiled Janus binaries for other boards.
+  The installer applies U1 native video changes locally when enabled.
 * Janus Gateway (Meetecho) ships under GNU GPLv3. Its runtime archive contains
   licenses/janus-gateway, BUILD-INFO and PACKAGES.
 * Debian ARM64 libraries retain their individual terms. See licenses/ in the

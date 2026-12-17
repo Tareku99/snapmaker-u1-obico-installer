@@ -35,6 +35,7 @@ sed -e "s/^RELEASE_SHA256=.*/RELEASE_SHA256=\"$hash\"/" \
     -e "s/^JANUS_RELEASE_SHA256=.*/JANUS_RELEASE_SHA256=\"$janus_hash\"/" \
     obico-install.sh > "$out/obico-install.sh"
 bash -n "$out/obico-install.sh"
+bash tests/installer.sh "$out"
 cp "$out/obico-install.sh" "$src/"
 tar -czf "$out/obico-u1-sources.tar.gz" -C "$work" obico-u1-sources
 tar -tzf "$out/obico-u1-sources.tar.gz" >/dev/null
