@@ -4,6 +4,14 @@ All notable changes to **snapmaker_u1_obico** will be documented in this file.
 
 ---
 
+## **v2.3.0**
+
+### Added
+- Add `version` and `--version` to show the installer, installed Obico version, and recorded package details.
+- Show the current and requested versions during updates, and record the upstream commit when available.
+
+---
+
 ## **v2.2.0**
 
 ### Added

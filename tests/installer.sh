@@ -3,6 +3,8 @@ set -euo pipefail
 
 repo_dir=$(cd "$(dirname "$0")/.." && pwd)
 installer="$repo_dir/obico-install.sh"
+installer_version=$(sed -n 's/^INSTALLER_VERSION="\(v[0-9.]*\)"$/\1/p' "$installer")
+[ -n "$installer_version" ] || { printf 'Installer version missing.\n' >&2; exit 1; }
 test_root=$(mktemp -d)
 trap 'rm -rf -- "$test_root"' EXIT
 
@@ -210,7 +212,7 @@ run version > "$test_root/no-version"
 grep -Fqx '[obico] Installed Obico: not installed' "$test_root/no-version"
 existing_install
 run version > "$test_root/version"
-grep -Fqx '[obico] Installer version: v2.2.0' "$test_root/version"
+grep -Fqx "[obico] Installer version: $installer_version" "$test_root/version"
 grep -Fqx '[obico] Installed Obico: old' "$test_root/version"
 run --version > "$test_root/version-alias"
 cmp "$test_root/version" "$test_root/version-alias"
@@ -257,7 +259,7 @@ cmp "$installer" "$printer/userdata/obico-install.sh"
 grep -Fqx 'commit = 0123456789abcdef0123456789abcdef01234567' "$printer/userdata/obico-version.cfg"
 run version > "$test_root/installed-version"
 grep -Fqx '[obico] Installed Obico: master (0123456789ab)' "$test_root/installed-version"
-grep -Fqx '[obico] Installed with: v2.2.0' "$test_root/installed-version"
+grep -Fqx "[obico] Installed with: $installer_version" "$test_root/installed-version"
 printf '\n# Older installer copy\n' >> "$printer/userdata/obico-install.sh"
 run update v4.0.0 > "$test_root/update-output"
 grep -Fqx '[obico] Updating Obico: master (0123456789ab) -> v4.0.0' "$test_root/update-output"
