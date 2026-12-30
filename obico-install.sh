@@ -31,6 +31,7 @@ U1_H264_URL="http://127.0.0.1/webcam/stream.h264"
 
 COMMAND=""
 OBICO_TAG="master"
+OBICO_COMMIT=""
 OBICO_TAG_EXPLICIT=0
 OBICO_ARCHIVE=""
 OBICO_BUNDLE_SHA256=""
@@ -58,6 +59,59 @@ log()   { printf '[obico] %s\n' "$*"; }
 warn()  { printf '[obico] %s\n' "$*" >&2; }
 error() { warn "$*"; exit 1; }
 
+version_field() {
+    [ -r "$OBICO_VERSION_CFG" ] || return 0
+    awk -v key="$1" '
+        index($0, "=") {
+            pos = index($0, "=")
+            name = substr($0, 1, pos - 1)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+            if (name == key) {
+                value = substr($0, pos + 1)
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+                print value
+                exit
+            }
+        }' "$OBICO_VERSION_CFG"
+}
+
+installed_client() {
+    local ref commit
+    ref=$(version_field version)
+    commit=$(version_field commit)
+    if [ -n "$ref" ]; then
+        if [ -n "$commit" ]; then
+            printf '%s (%s)\n' "$ref" "${commit:0:12}"
+        else
+            printf '%s\n' "$ref"
+        fi
+    elif [ -e "$OBICO_DIR" ] || [ -e "$OBICO_VENV" ] || [ -f "$OBICO_VERSION_CFG" ]; then
+        printf 'unknown (version metadata missing)\n'
+    else
+        printf 'not installed\n'
+    fi
+}
+
+print_version() {
+    local installed_with package
+    installed_with=$(version_field installer)
+    package=$(version_field package)
+    log "Installer version: $INSTALLER_VERSION"
+    log "Installed Obico: $(installed_client)"
+    if [ -n "$package" ]; then log "Installed package: $package"; fi
+    if [ -n "$installed_with" ]; then log "Installed with: $installed_with"; fi
+}
+
+requested_client() {
+    if [ -n "$OBICO_ARCHIVE" ]; then
+        printf 'local package %s\n' "$OBICO_ARCHIVE"
+    elif [ "$OBICO_TAG_EXPLICIT" -eq 1 ]; then
+        printf '%s\n' "$OBICO_TAG"
+    else
+        printf 'release package for installer %s\n' "$INSTALLER_VERSION"
+    fi
+}
+
 print_usage() {
     cat <<'EOF'
 Usage:
@@ -70,6 +124,7 @@ Commands:
   restore            Reinstall the autostart files when their config is present
   backup             Back up Obico config, version metadata and logs
   doctor             Run health checks
+  version            Show installer and installed Obico versions
 
 Global flags:
   --debug            Show staging and download details
@@ -123,9 +178,10 @@ parse_args() {
                 OBICO_BUNDLE_SHA256="$1"
                 ;;
             -h|--help) print_usage; exit 0 ;;
-            install|update|uninstall|restore|backup|doctor)
+            install|update|uninstall|restore|backup|doctor|version|--version)
                 [ -z "$COMMAND" ] || error "Multiple commands specified: '$COMMAND' and '$1'."
                 COMMAND="$1"
+                if [ "$COMMAND" = --version ]; then COMMAND=version; fi
                 ;;
             -*) error "Unknown option: $1" ;;
             *)
@@ -179,20 +235,12 @@ confirm_yes() {
 show_plan() {
     case "$COMMAND" in
         install)
-            if [ -n "$OBICO_ARCHIVE" ]; then
-                log "Dry run: install Obico from source package $OBICO_ARCHIVE, configure the server and restart Moonraker."
-            else
-                log "Dry run: install Obico $OBICO_TAG, configure the server and restart Moonraker."
-            fi
+            log "Dry run: install Obico from $(requested_client), configure the server and restart Moonraker."
             if [ "$INSTALL_NO_LINK" -eq 0 ]; then log "Would run printer linking."; fi
             if [ "$INSTALL_NO_AUTOSTART" -eq 0 ]; then log "Would install Moonraker autostart."; fi
             ;;
         update)
-            if [ -n "$OBICO_ARCHIVE" ]; then
-                log "Dry run: update Obico from source package $OBICO_ARCHIVE, preserve config and restart Moonraker."
-            else
-                log "Dry run: update Obico to $OBICO_TAG, preserve config and restart Moonraker."
-            fi
+            log "Dry run: update Obico to $(requested_client), preserve config and restart Moonraker."
             ;;
         uninstall)
             log "Dry run: stop Obico, remove the installation and restart Moonraker."
@@ -400,6 +448,7 @@ download_obico() {
             error "Requested Obico version $OBICO_TAG does not match package version $upstream_tag."
         fi
         OBICO_TAG="$upstream_tag"
+        OBICO_COMMIT="${upstream_commit,,}"
         OBICO_PACKAGE_TAG="$package_tag"
         local bundled="$STAGING_DIR/source/obico-janus-u1-aarch64.tar.gz"
         if [ -f "$bundled" ]; then
@@ -424,6 +473,18 @@ download_obico() {
         curl -fsSL --retry 2 --connect-timeout 10 --max-time 180 \
             "https://github.com/TheSpaghettiDetective/moonraker-obico/archive/$ref.tar.gz" \
             -o "$STAGING_DIR/obico.tar.gz" || error "Could not download Obico $OBICO_TAG."
+        # GitHub archives may include the resolved commit in a global PAX header.
+        OBICO_COMMIT=$(python3 - "$STAGING_DIR/obico.tar.gz" <<'PY'
+import re
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1], "r:gz") as archive:
+    commit = archive.pax_headers.get("comment", "")
+    if re.fullmatch(r"[0-9a-fA-F]{40}", commit):
+        print(commit.lower())
+PY
+        )
         tar --strip-components=1 -xzf "$STAGING_DIR/obico.tar.gz" -C "$STAGING_DIR/source" ||
             error "Could not extract Obico $OBICO_TAG."
         rm -- "$STAGING_DIR/obico.tar.gz"
@@ -700,6 +761,9 @@ link_printer() (
 
 write_version_file() {
     printf 'version = %s\ninstaller = %s\n' "$OBICO_TAG" "$INSTALLER_VERSION" > "$STAGING_DIR/version"
+    if [ -n "$OBICO_COMMIT" ]; then
+        printf 'commit = %s\n' "$OBICO_COMMIT" >> "$STAGING_DIR/version"
+    fi
     if [ -n "$OBICO_PACKAGE_TAG" ]; then
         printf 'package = %s\n' "$OBICO_PACKAGE_TAG" >> "$STAGING_DIR/version"
     fi
@@ -910,6 +974,7 @@ install_or_update() {
 
     STAGING_DIR=$(mktemp -d "$USERDATA/.obico-install.XXXXXX")
     download_obico
+    log "Selected Obico: $OBICO_TAG${OBICO_COMMIT:+ (${OBICO_COMMIT:0:12})}"
     if [ "$COMMAND" = update ]; then
         cp -p -- "$OBICO_CFG" "$STAGING_DIR/source/moonraker-obico.cfg"
     else
@@ -980,6 +1045,7 @@ install_or_update() {
 
     verify_obico
     log "Obico $COMMAND complete."
+    print_version
 }
 
 uninstall_obico() {
@@ -1053,9 +1119,21 @@ doctor_obico() {
 
 main() {
     parse_args "$@"
+    if [ "$COMMAND" = version ]; then
+        print_version
+        return
+    fi
     if [ "$COMMAND" = doctor ]; then
         doctor_obico
         return
+    fi
+    if [ "$COMMAND" = install ] || [ "$COMMAND" = update ]; then
+        log "Installer version: $INSTALLER_VERSION"
+        if [ "$COMMAND" = update ]; then
+            log "Updating Obico: $(installed_client) -> $(requested_client)"
+        else
+            log "Installing Obico: $(requested_client)"
+        fi
     fi
     if [ "$DRY_RUN" -eq 1 ]; then
         show_plan
