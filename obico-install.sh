@@ -3,7 +3,7 @@
 set -e
 set -o pipefail
 
-INSTALLER_VERSION="v2.2.0"
+INSTALLER_VERSION="v2.3.0"
 
 USERDATA="/userdata"
 OBICO_DIR="$USERDATA/moonraker-src"
