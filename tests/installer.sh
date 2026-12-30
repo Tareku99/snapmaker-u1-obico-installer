@@ -140,7 +140,16 @@ class JanusConn:
         except Exception:
             pass
 EOF
-tar -czf "$test_root/source.tar.gz" -C "$test_root/archive" obico
+python3 - "$test_root" <<'PY'
+from pathlib import Path
+import sys
+import tarfile
+
+root = Path(sys.argv[1])
+with tarfile.open(root / "source.tar.gz", "w:gz",
+                  pax_headers={"comment": "0123456789abcdef0123456789abcdef01234567"}) as archive:
+    archive.add(root / "archive/obico", arcname="obico")
+PY
 
 new_printer() {
     printer="$test_root/$1"
@@ -184,6 +193,9 @@ if [ -n "${1:-}" ]; then
     run update
     run restore
     grep -q '^package = obico-u1-' "$printer/userdata/obico-version.cfg"
+    run version > "$test_root/combined-version"
+    grep -Fqx "[obico] Installed Obico: $(sed -n 's/^version = //p' "$printer/userdata/obico-version.cfg") ($(cut -c 1-12 <<< "$(sed -n 's/^commit = //p' "$printer/userdata/obico-version.cfg")"))" "$test_root/combined-version"
+    grep -Fq '[obico] Installed package: obico-u1-' "$test_root/combined-version"
     mkdir "$test_root/corrupt"
     cp "$1/obico-u1.tar.gz" "$test_root/corrupt/"
     printf 'bad' >> "$test_root/corrupt/obico-u1.tar.gz"
@@ -194,12 +206,45 @@ if [ -n "${1:-}" ]; then
 fi
 
 new_printer dry-run
+run version > "$test_root/no-version"
+grep -Fqx '[obico] Installed Obico: not installed' "$test_root/no-version"
 existing_install
+run version > "$test_root/version"
+grep -Fqx '[obico] Installer version: v2.2.0' "$test_root/version"
+grep -Fqx '[obico] Installed Obico: old' "$test_root/version"
+run --version > "$test_root/version-alias"
+cmp "$test_root/version" "$test_root/version-alias"
+mv "$printer/userdata/obico-version.cfg" "$test_root/old-version.cfg"
+run version > "$test_root/unknown-version"
+grep -Fqx '[obico] Installed Obico: unknown (version metadata missing)' "$test_root/unknown-version"
+mv "$test_root/old-version.cfg" "$printer/userdata/obico-version.cfg"
 cp -a "$printer" "$test_root/before"
 for command in install update uninstall backup restore; do
     run --dry-run "$command" </dev/null
 done
 diff -r "$test_root/before" "$printer"
+
+# Exercise the verified package path with the same manifest format as a release.
+package_root="$test_root/package/moonraker-obico-v2.2.8-r2"
+mkdir -p "$package_root"
+cp -R "$test_root/archive/obico/." "$package_root/"
+cat > "$package_root/OBICO-PACKAGE-MANIFEST" <<'EOF'
+format=1
+package_tag=obico-u1-v2.2.8-r2
+package_version=v2.2.8-r2
+upstream_repository=https://github.com/TheSpaghettiDetective/moonraker-obico.git
+upstream_tag=v2.2.8
+upstream_commit=3b0b6ca28c260dda1ce67a46c76679bbcf73f05b
+EOF
+tar -czf "$test_root/package.tar.gz" -C "$test_root/package" moonraker-obico-v2.2.8-r2
+sha256sum "$test_root/package.tar.gz" > "$test_root/package.tar.gz.sha256"
+new_printer packaged
+printf '1\n' | CHECK_RELEASE="$test_root" run install --no-link --no-autostart \
+    --obico-bundle "$test_root/package.tar.gz" > "$test_root/package-install"
+grep -Fqx '[obico] Selected Obico: v2.2.8 (3b0b6ca28c26)' "$test_root/package-install"
+CHECK_RELEASE="$test_root" run version > "$test_root/package-version"
+grep -Fqx '[obico] Installed Obico: v2.2.8 (3b0b6ca28c26)' "$test_root/package-version"
+grep -Fqx '[obico] Installed package: obico-u1-v2.2.8-r2' "$test_root/package-version"
 
 new_printer fresh
 printf '1\n' | run install --no-link --no-autostart
@@ -209,8 +254,15 @@ grep -Fqx 'url = https://app.obico.io' "$printer/userdata/moonraker-src/moonrake
 [ ! -f "$printer/extended/moonraker/05_obico.cfg" ]
 [ -x "$printer/userdata/obico-install.sh" ]
 cmp "$installer" "$printer/userdata/obico-install.sh"
+grep -Fqx 'commit = 0123456789abcdef0123456789abcdef01234567' "$printer/userdata/obico-version.cfg"
+run version > "$test_root/installed-version"
+grep -Fqx '[obico] Installed Obico: master (0123456789ab)' "$test_root/installed-version"
+grep -Fqx '[obico] Installed with: v2.2.0' "$test_root/installed-version"
 printf '\n# Older installer copy\n' >> "$printer/userdata/obico-install.sh"
-run update v4.0.0
+run update v4.0.0 > "$test_root/update-output"
+grep -Fqx '[obico] Updating Obico: master (0123456789ab) -> v4.0.0' "$test_root/update-output"
+grep -Fqx '[obico] Selected Obico: v4.0.0 (0123456789ab)' "$test_root/update-output"
+grep -Fqx '[obico] Installed Obico: v4.0.0 (0123456789ab)' "$test_root/update-output"
 [ ! -f "$printer/extended/moonraker/05_obico.cfg" ]
 cmp "$installer" "$printer/userdata/obico-install.sh"
 

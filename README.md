@@ -47,6 +47,20 @@ Both commands download and verify the combined package matching the installer.
 Use a fresh installer for each upgrade. Advanced users can request an upstream
 source tag explicitly with `bash /tmp/obico-install.sh update v2.2.8`.
 
+To check versions before updating, run
+
+```bash
+/userdata/obico-install.sh version
+```
+
+You can also run `bash /tmp/obico-install.sh version` with a freshly downloaded
+installer. The output shows the version of the script you ran, the installed
+Obico version, and the package and installer versions when recorded. New
+installs and updates also record the upstream commit when available. Older
+installations may only show the Obico ref. Updates show the installed version
+and requested package or ref before downloading, then the selected version
+before changing the installation.
+
 ## Install or update from a versioned package
 
 Each [Snapmaker U1 Obico release](https://github.com/Tareku99/snapmaker-u1-obico-installer/releases)
@@ -101,6 +115,7 @@ earlier preview installation is migrated with the update command above.
 
 | What you want to do | Command |
 | --- | --- |
+| Show the installer and installed Obico versions | `/userdata/obico-install.sh version` |
 | Copy the config, version information, and logs to `/userdata/obico-backup` | `bash /tmp/obico-install.sh backup` |
 | Check Moonraker, Obico, disk space, and the local camera snapshot endpoint | `bash /tmp/obico-install.sh doctor` |
 | Repair persistence and permissions after a firmware update | `/userdata/obico-install.sh restore` |
