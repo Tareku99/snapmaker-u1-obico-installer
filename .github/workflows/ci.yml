@@ -5,6 +5,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
@@ -18,14 +19,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # Keep the required test check on documentation PRs. Count both sides of renames.
+      - name: Check pull request inputs
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          files=$(git diff --no-renames --name-only "$BASE...$HEAD_SHA" -- . ':!*.md' ':!docs/**')
+          if [[ -z "$files" ]]; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "Documentation only. Skipping application checks." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Run installer regression checks
+        if: steps.scope.outputs.docs != 'true'
         id: validate
         shell: bash
         run: bash tests/installer.sh
 
       - name: Report validation result
-        if: always()
+        if: always() && steps.scope.outputs.docs != 'true'
         uses: Tareku99/.github/.github/actions/ci-summary@04dd88f13b5c0b4a07d66ddd6da00522509abb52
         with:
           test-outcome: ${{ steps.validate.outcome }}
